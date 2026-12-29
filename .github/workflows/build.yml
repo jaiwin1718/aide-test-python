@@ -1,0 +1,52 @@
+name: build
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - service: aide-test-python
+            context: "."
+            test_image: ""
+            test: ""
+    env:
+      IMAGE: ${{ matrix.service }}:${{ github.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Run tests
+        if: matrix.test != ''
+        env:
+          TEST_CMD: ${{ matrix.test }}
+          TEST_IMAGE: ${{ matrix.test_image }}
+          CONTEXT: ${{ matrix.context }}
+        run: docker run --rm -v "$GITHUB_WORKSPACE/$CONTEXT:/src" -w /src "$TEST_IMAGE" sh -c "$TEST_CMD"
+
+      - name: Build image
+        env:
+          CONTEXT: ${{ matrix.context }}
+        run: docker build -t "$IMAGE" "$CONTEXT"
+
+      - name: Scan image (fails on high or critical)
+        run: |
+          docker save "$IMAGE" -o "$RUNNER_TEMP/image.tar"
+          docker run --rm -v "$RUNNER_TEMP/image.tar:/image.tar:ro" aquasec/trivy@sha256:bcc376de8d77cfe086a917230e818dc9f8528e3c852f7b1aff648949b6258d1c image --input /image.tar --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1
+
+      - name: Push image to Docker Hub
+        if: github.ref == 'refs/heads/main' && vars.DOCKERHUB_USERNAME != ''
+        env:
+          DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          echo "$DOCKERHUB_TOKEN" | docker login -u "$DOCKERHUB_USERNAME" --password-stdin
+          docker tag "$IMAGE" "$DOCKERHUB_USERNAME/$IMAGE"
+          docker push "$DOCKERHUB_USERNAME/$IMAGE"
