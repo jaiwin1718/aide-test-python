@@ -1,0 +1,21 @@
+# Apply once on the cluster that runs Argo CD:  kubectl apply -f argocd/application.yaml
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: aide-test-python
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/jaiwin1718/aide-test-python.git
+    targetRevision: main
+    path: k8s
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: aide-test
+  syncPolicy:
+    automated:
+      prune: true    # removed from Git = removed from the cluster
+      selfHeal: true # changed by hand in the cluster = put back to what Git says
+    syncOptions:
+      - CreateNamespace=true

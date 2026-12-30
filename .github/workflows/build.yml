@@ -2,6 +2,7 @@ name: build
 on:
   push:
     branches: [main]
+    paths-ignore: ['k8s/**', 'argocd/**']
   pull_request:
 
 permissions:
@@ -50,3 +51,45 @@ jobs:
           echo "$DOCKERHUB_TOKEN" | docker login -u "$DOCKERHUB_USERNAME" --password-stdin
           docker tag "$IMAGE" "$DOCKERHUB_USERNAME/$IMAGE"
           docker push "$DOCKERHUB_USERNAME/$IMAGE"
+
+      - name: Warn that the image was not pushed
+        if: github.ref == 'refs/heads/main' && vars.DOCKERHUB_USERNAME == ''
+        run: |
+          echo "::warning title=Image not pushed::$IMAGE was built but not pushed. Set the repository variable DOCKERHUB_USERNAME."
+
+  update-manifests:
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.DOCKERHUB_USERNAME != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: update-manifests
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Write the new image name into the Kubernetes files
+        env:
+          APPS: "aide-test-python"
+          REGISTRY: ${{ vars.DOCKERHUB_USERNAME }}
+        run: |
+          set -euo pipefail
+          # A newer code change has its own run; do not put this older image over it.
+          if ! git diff --quiet "$GITHUB_SHA" HEAD -- . ':(exclude)k8s' ':(exclude)argocd'; then
+            echo "::notice::main has newer code, so this run leaves the image name alone."
+            exit 0
+          fi
+          for name in $APPS; do
+            sed -i -E "s|^([[:space:]]*image:[[:space:]]+).*# aide:image ${name}[[:space:]]*$|\1$REGISTRY/$name:$GITHUB_SHA  # aide:image $name|" "k8s/$name.yaml"
+          done
+          if git diff --quiet; then
+            echo "::warning title=Nothing to deploy::No image line marked '# aide:image' was changed."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "Deploy $GITHUB_SHA"
+          git push origin HEAD:main
