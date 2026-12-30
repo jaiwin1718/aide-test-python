@@ -22,7 +22,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: aide-test-python
-          image: jaiwin1817/aide-test-python:cc52120854b9aa563ddfc3c85f449a39a4e7687a  # aide:image aide-test-python
+          image: jaiwin1817/aide-test-python:9147cfd7b2c11624884799e82e6d548c941b111a  # aide:image aide-test-python
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 8000
