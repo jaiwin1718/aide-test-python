@@ -22,7 +22,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: aide-test-python
-          image: aide-test-python:latest  # the deploy step sets the real image
+          image: jaiwin1817/aide-test-python:50f93afbea314851140a0b5aedd17eb1e9efbad8
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 8000
