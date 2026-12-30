@@ -1,0 +1,51 @@
+# Alerts for aide-test-python, written by AIDE. Prometheus reads them; Grafana and AIDE show what fires.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: aide-test-python-alerts
+  labels:
+    app: aide-test-python
+spec:
+  groups:
+    - name: aide-test-python.rules
+      rules:
+        - alert: AppDown
+          expr: kube_deployment_status_replicas_available{namespace="aide-test", deployment="aide-test-python"} < 1
+          for: 2m
+          labels:
+            severity: critical
+          annotations:
+            summary: "aide-test-python has no ready copies"
+            description: "No copy of aide-test-python in aide-test is ready, so the app is not reachable."
+        - alert: AppDegraded
+          expr: kube_deployment_status_replicas_available{namespace="aide-test", deployment="aide-test-python"} < kube_deployment_spec_replicas{namespace="aide-test", deployment="aide-test-python"}
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "aide-test-python is running fewer copies than planned"
+            description: "Some copies of aide-test-python in aide-test have not been ready for 10 minutes."
+        - alert: AppRestarting
+          expr: increase(kube_pod_container_status_restarts_total{namespace="aide-test", container="aide-test-python"}[15m]) > 3
+          for: 1m
+          labels:
+            severity: warning
+          annotations:
+            summary: "aide-test-python keeps restarting"
+            description: "A copy of aide-test-python restarted more than 3 times in 15 minutes. Check its logs."
+        - alert: AppMemoryHigh
+          expr: max by (pod) (container_memory_working_set_bytes{namespace="aide-test", container="aide-test-python"}) / max by (pod) (kube_pod_container_resource_limits{namespace="aide-test", container="aide-test-python", resource="memory"}) > 0.9
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "aide-test-python is close to its memory limit"
+            description: "A copy of aide-test-python uses over 90% of its memory limit and may be stopped by Kubernetes."
+        - alert: AppCpuHigh
+          expr: sum by (pod) (rate(container_cpu_usage_seconds_total{namespace="aide-test", container="aide-test-python"}[5m])) / sum by (pod) (kube_pod_container_resource_requests{namespace="aide-test", container="aide-test-python", resource="cpu"}) > 4
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: "aide-test-python uses much more CPU than it asked for"
+            description: "A copy of aide-test-python has used over 4 times its CPU request for 15 minutes."
