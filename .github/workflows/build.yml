@@ -1,4 +1,4 @@
-name: build
+name: aide-container
 on:
   push:
     branches: [main]
